@@ -3,24 +3,19 @@
 | Version | Content | Status |
 |---|---|---|
 | 0.1.0 | Base: API, web UI, account, health probes, Docker image, CI. | Done |
-| 0.2.0 | Log collection from the Docker API and live log viewer. | Planned |
+| 0.2.0 | Log collection from the Docker API and live log viewer. | Done |
 | 0.3.0 | Incident detection with rules, incident pages and Discord alerts. | Planned |
 | 0.4.0 | Incident analysis with the local LLM, and a chat for each incident. | Planned |
 | 0.5.0 | Remediation (restart, start, stop) after approval, with an audit trail. | Planned |
 | 1.0.0 | Deployment on the homelab host, with its Ansible role. | Planned |
 | Later | Fine-tuning of the model with the verdicts of the user. | Idea |
 
-## 0.2.0 — Log collection
-
-- Asclepius reads the logs and the events of all the containers through a read-only Docker socket proxy.
-- It keeps the logs in SQLite for a limited time.
-- The web UI shows the logs of each container, live, with a filter.
-
 ## 0.3.0 — Incident detection
 
 - Rules find the errors: error levels, tracebacks, exit codes other than 0, OOM kills, unhealthy containers and restart loops.
 - Asclepius groups the lines of one error into one incident, and keeps the lines before and after it.
 - A Discord webhook receives an alert for each new incident.
+- The Docker `die` event with an exit code other than 0 starts an incident at once.
 - The settings page changes the rules, the webhook and the list of ignored containers.
 
 ## 0.4.0 — LLM analysis
@@ -39,5 +34,5 @@
 
 ## 1.0.0 — Deployment
 
-- An Ansible role in the Homelab repository deploys Asclepius, the socket proxies and `llama.cpp`.
+- An Ansible role in the Homelab repository deploys Asclepius, its two socket proxies (read only, and actions) and `llama.cpp`.
 - Nginx Proxy Manager publishes `asclepius.home`.

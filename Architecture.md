@@ -14,9 +14,38 @@ Browser ──HTTPS──► Nginx Proxy Manager ──HTTP──► Asclepius (
                                                    ├── /readyz     readiness probe
                                                    └── /*          web UI
                                                           │
+                              ┌───────────────────────────┤
+                              ▼                           ▼
+              /data/asclepius.db (SQLite)       socket proxy (read only)
+                                                          │
                                                           ▼
-                                                  /data/asclepius.db (SQLite)
+                                                 /var/run/docker.sock
 ```
+
+## Log collection
+
+The collector is a background task of the API (`app/services/collector.py`).
+
+1. It gets the list of containers from the Docker API.
+2. For each running container, it opens the log stream and reads each new line.
+3. It masks the secrets in the line: passwords, tokens, API keys, URL credentials and JWTs become `[REDACTED]`.
+4. It writes the lines to SQLite in batches: each second, or each 200 lines.
+5. It sends the stored lines to the open log views.
+6. It reads the Docker events. When a container starts, the collector opens its log stream.
+
+The collector uses a socket proxy that permits only read requests on the containers and the events. Asclepius never mounts the Docker socket. See [ADR-010](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0010-log-collection-through-a-read-only-socket-proxy.md).
+
+After a restart, the collector continues from the last stored line of each container. A job deletes the lines older than `LOG_RETENTION_HOURS` each hour.
+
+A container with the label `asclepius.ignore=true` is not collected.
+
+### Containers API
+
+| Route | Answer |
+|---|---|
+| `GET /api/v1/containers` | The containers, their state, their last log line time, and `docker_reachable`. |
+| `GET /api/v1/containers/{name}/logs` | One page of log lines, oldest first. Parameters: `search`, `stream` (`stdout` or `stderr`), `before` (a line id), `limit` (1 to 1000). |
+| `GET /api/v1/containers/{name}/logs/stream` | The new lines, live, as server-sent events. |
 
 ## API
 
@@ -62,9 +91,11 @@ The web UI code is in `web/src/`:
 | Folder | Content |
 |---|---|
 | `api/` | The HTTP client and the TanStack Query hooks. The components never call `fetch`. |
-| `pages/` | One component for each route. |
+| `pages/` | One component for each route: Incidents, Logs, and the log view of one container. |
 | `components/` | The shared components. |
 | `lib/` | The shared functions. |
+
+The log view shows the stored lines, then adds the live lines from the server-sent events. It can search, filter on stdout or stderr, pause, and load older lines. Errors show in red and warnings in amber.
 
 The UI follows the light or dark mode of the system.
 

@@ -13,7 +13,7 @@ All the data stays in the homelab. Asclepius uses only a local LLM. It never sen
 
 ## Status
 
-Version 0.1.0 has the base of the project: the web UI with the account, the API, the Docker image and the CI. The [Roadmap](Roadmap) shows the next versions.
+Version 0.2.0 collects the logs of all the containers and shows them live in the web UI. Version 0.1.0 has the base of the project: the web UI with the account, the API, the Docker image and the CI. The [Roadmap](Roadmap) shows the next versions.
 
 ## Pages
 

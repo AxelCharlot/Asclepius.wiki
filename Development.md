@@ -27,10 +27,10 @@ docker run --rm -v "$PWD/web:/src" -w /src node:26.13.0-alpine \
   sh -c 'npm install --ignore-scripts && npx tsc -b && npx vitest run --coverage'
 ```
 
-Browser tests (Playwright), on a running instance with `COOKIE_SECURE=false`:
+Browser tests (Playwright), on a running instance with `COOKIE_SECURE=false`. If the instance already has an account, also set `ASCLEPIUS_USERNAME` and `ASCLEPIUS_PASSWORD`:
 
 ```bash
-docker compose -f infra/docker-compose.yml up -d --build
+docker compose -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d --build
 docker run --rm --network host -e ASCLEPIUS_URL=http://127.0.0.1:8080 \
   -v "$PWD/e2e:/e2e" -w /e2e mcr.microsoft.com/playwright:v1.64.1-noble \
   sh -c 'npm install && npx playwright test'
