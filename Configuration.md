@@ -9,6 +9,7 @@ Asclepius reads its configuration from environment variables. The file `.env.exa
 | `DATA_DIR` | `/data` | The folder of the SQLite database. Mount a volume on it. |
 | `DOCKER_URL` | `http://socket-proxy:2375` | The read-only Docker socket proxy. |
 | `LOG_RETENTION_HOURS` | `72` | The number of hours to keep the log lines. |
+| `DOCKER_ACTIONS_URL` | `http://socket-proxy-actions:2375` | The actions proxy: start, stop and restart only. |
 | `LLM_URL` | `http://llm:8080` | The `llama-server` of the homelab. Never an external provider. |
 | `PUBLIC_URL` | `http://localhost:8080` | The address of the web UI. The Discord alerts link to it. |
 | `COOKIE_SECURE` | `true` | The browser sends the session cookie only over HTTPS. Set `false` to use plain HTTP. |
@@ -48,6 +49,7 @@ The Settings page changes these settings. Asclepius keeps them in its database.
 | Label | Effect |
 |---|---|
 | `asclepius.ignore=true` | Asclepius does not collect the logs of this container and opens no incident for it. |
+| `asclepius.remediate=true` | Asclepius can restart, start and stop this container, after your approval. |
 
 ## Forgotten password
 

@@ -16,10 +16,11 @@ Browser ──HTTPS──► Nginx Proxy Manager ──HTTP──► Asclepius (
                                                           │
                      ┌────────────────────────────────────┼────────────────────────┐
                      ▼                                    ▼                        ▼
-     /data/asclepius.db (SQLite)            socket proxy (read only)     llm: llama-server
-                                                          │               (Qwen3.5-4B, CPU)
-                                                          ▼
-                                                 /var/run/docker.sock
+     /data/asclepius.db (SQLite)    socket proxy (read only)  actions proxy   llm: llama-server
+                                                  │      (start, stop,      (Qwen3.5-4B, CPU)
+                                                  │       restart only)
+                                                  ▼            │
+                                          /var/run/docker.sock ◄┘
 ```
 
 ## Log collection
@@ -71,6 +72,16 @@ In the chat, the model gets the incident, its last analysis and the conversation
 
 The user marks each analysis as useful or wrong, with an optional note. `GET /api/v1/dataset.jsonl` exports the analyses and their verdicts for a later fine-tuning. See [ADR-014](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0014-verdicts-make-a-fine-tuning-data-set.md).
 
+## Remediation
+
+The remediator (`app/services/remediation_service.py`) applies an action that the user approved. See [ADR-005](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0005-remediation-needs-approval.md) and [ADR-015](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0015-actions-proxy-check-and-audit-trail.md).
+
+1. The user clicks an action in the web UI and confirms it. The action can come from the analysis or from the user.
+2. Asclepius refuses the action if the container does not have the label `asclepius.remediate=true`, or if an other action runs on the same container.
+3. Asclepius sends `restart`, `start` or `stop` to the actions proxy. This proxy permits only these endpoints.
+4. Asclepius reads the container state every 2 seconds, for 30 seconds at most, through the read-only proxy. The action succeeds when the container is `running` (and `healthy`, if it has a health check) after a start or a restart, or `exited` after a stop.
+5. The result goes in the audit trail and to Discord.
+
 ## Discord alerts
 
 The notifier (`app/services/notifier.py`) posts a message to the Discord webhook when an incident opens, opens again or is resolved. It sends 10 messages per minute at most, and only from the severity that the settings give. See [ADR-012](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0012-discord-alerts.md).
@@ -98,6 +109,14 @@ The notifier (`app/services/notifier.py`) posts a message to the Discord webhook
 | `GET /api/v1/settings` | The settings. The webhook URL is never sent: only `discord_webhook_configured`. |
 | `PUT /api/v1/settings` | Changes the settings. An empty `discord_webhook_url` removes the webhook. |
 | `POST /api/v1/settings/discord/test` | Sends a test message to the given webhook, or to the saved one. |
+
+### Actions API
+
+| Route | Answer |
+|---|---|
+| `POST /api/v1/incidents/{id}/actions` | Runs `restart`, `start` or `stop` (body: `action`, optional `analysis_id`). Answers `202`; `403` without the label; `409` if an action runs. |
+| `GET /api/v1/incidents/{id}/actions` | The actions of the incident, the most recent first. |
+| `GET /api/v1/actions` | The audit trail. Parameters: `before`, `limit`. |
 
 ### Analysis and chat API
 
@@ -155,7 +174,7 @@ The web UI code is in `web/src/`:
 | Folder | Content |
 |---|---|
 | `api/` | The HTTP client and the TanStack Query hooks. The components never call `fetch`. |
-| `pages/` | One component for each route: Incidents, one incident (log context, analysis and chat), Logs, the log view of one container, and Settings. |
+| `pages/` | One component for each route: Incidents, one incident (log context, with Analysis, Chat and Actions side panels), Logs, the log view of one container, Actions (audit trail), and Settings. |
 | `components/` | The shared components. |
 | `lib/` | The shared functions. |
 
