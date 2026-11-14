@@ -14,7 +14,7 @@ The compose file starts two containers:
 - `asclepius`: the API and the web UI.
 - `asclepius-socket-proxy`: the read-only Docker API (`CONTAINERS=1`, `EVENTS=1`, `POST=0`). Only Asclepius can reach it, on an internal network.
 
-To add two demo containers that write logs and errors, add the dev overlay:
+To add three demo containers that write logs, errors, crashes and failed health checks, add the dev overlay:
 
 ```bash
 docker compose -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d --build
@@ -39,6 +39,7 @@ services:
     environment:
       - FORWARDED_ALLOW_IPS=172.23.0.0/16
       - DOCKER_URL=http://asclepius-socket-proxy:2375
+      - PUBLIC_URL=https://asclepius.example
     volumes:
       - /srv/asclepius:/data
     networks: [default, docker-api]

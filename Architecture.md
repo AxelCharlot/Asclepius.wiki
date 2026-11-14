@@ -39,6 +39,28 @@ After a restart, the collector continues from the last stored line of each conta
 
 A container with the label `asclepius.ignore=true` is not collected.
 
+## Incident detection
+
+The detector (`app/services/detector.py`) finds the incidents with rules. It does not use the LLM. See [ADR-011](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0011-rules-fingerprints-and-context-for-incidents.md).
+
+- **Line rules** are regular expressions. The detector applies them to each stored log line.
+- **Event rules** watch the Docker events: an exit code other than 0, an OOM kill, an unhealthy container, and a restart loop (3 stops in 10 minutes).
+
+When a rule matches:
+
+1. The detector makes a fingerprint from the container, the rule and the message. Numbers, dates, UUIDs, IP addresses and hexadecimal values do not change the fingerprint.
+2. If an open incident has the same fingerprint, its number of occurrences increases.
+3. If a resolved incident has the same fingerprint, it opens again.
+4. Else, a new incident opens.
+
+An incident keeps a copy of the 20 log lines before the trigger and the 20 lines after it. An unhealthy incident also keeps the output of the last health checks. The lines of one container in the 2 seconds after a trigger make no new trigger: a message and its traceback make one incident.
+
+An incident with no new occurrence for 24 hours (a setting) is resolved.
+
+## Discord alerts
+
+The notifier (`app/services/notifier.py`) posts a message to the Discord webhook when an incident opens, opens again or is resolved. It sends 10 messages per minute at most, and only from the severity that the settings give. See [ADR-012](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0012-discord-alerts.md).
+
 ### Containers API
 
 | Route | Answer |
@@ -46,6 +68,22 @@ A container with the label `asclepius.ignore=true` is not collected.
 | `GET /api/v1/containers` | The containers, their state, their last log line time, and `docker_reachable`. |
 | `GET /api/v1/containers/{name}/logs` | One page of log lines, oldest first. Parameters: `search`, `stream` (`stdout` or `stderr`), `before` (a line id), `limit` (1 to 1000). |
 | `GET /api/v1/containers/{name}/logs/stream` | The new lines, live, as server-sent events. |
+
+### Incidents, rules and settings API
+
+| Route | Answer |
+|---|---|
+| `GET /api/v1/incidents` | One page of incidents, the most recent first, and the number of open incidents. Parameters: `status` (`open` or `resolved`), `container`, `before`, `limit`. |
+| `GET /api/v1/incidents/{id}` | One incident with its log context. |
+| `POST /api/v1/incidents/{id}/resolve` | Resolves the incident. |
+| `POST /api/v1/incidents/{id}/reopen` | Opens the incident again. |
+| `GET /api/v1/rules` | The detection rules. |
+| `POST /api/v1/rules` | Adds a line rule. |
+| `PUT /api/v1/rules/{id}` | Changes a rule: `enabled`, `severity`, `name`, `pattern` (line rules only). |
+| `DELETE /api/v1/rules/{id}` | Deletes a custom rule. A built-in rule cannot be deleted. |
+| `GET /api/v1/settings` | The settings. The webhook URL is never sent: only `discord_webhook_configured`. |
+| `PUT /api/v1/settings` | Changes the settings. An empty `discord_webhook_url` removes the webhook. |
+| `POST /api/v1/settings/discord/test` | Sends a test message to the given webhook, or to the saved one. |
 
 ## API
 
@@ -91,13 +129,13 @@ The web UI code is in `web/src/`:
 | Folder | Content |
 |---|---|
 | `api/` | The HTTP client and the TanStack Query hooks. The components never call `fetch`. |
-| `pages/` | One component for each route: Incidents, Logs, and the log view of one container. |
+| `pages/` | One component for each route: Incidents, one incident, Logs, the log view of one container, and Settings. |
 | `components/` | The shared components. |
 | `lib/` | The shared functions. |
 
 The log view shows the stored lines, then adds the live lines from the server-sent events. It can search, filter on stdout or stderr, pause, and load older lines. Errors show in red and warnings in amber.
 
-The UI follows the light or dark mode of the system.
+Each page fits on one screen: only the lists in the page scroll. The UI follows the light or dark mode of the system.
 
 ## Design decisions
 
