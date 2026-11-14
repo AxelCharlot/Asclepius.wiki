@@ -13,6 +13,13 @@ The compose file starts two containers:
 
 - `asclepius`: the API and the web UI.
 - `asclepius-socket-proxy`: the read-only Docker API (`CONTAINERS=1`, `EVENTS=1`, `POST=0`). Only Asclepius can reach it, on an internal network.
+- `asclepius-llm`: `llama-server` with the model. The first start downloads the model (2.7 GB) into the `llm_models` volume. It runs as UID 1000; the short `llm-volume` service gives the volume to UID 1000.
+
+The model needs about 2.6 GB of RAM. To measure the speed of a model on a host:
+
+```bash
+infra/bench/llm-bench.sh unsloth/Qwen3.5-4B-GGUF:Q4_K_M
+```
 
 To add three demo containers that write logs, errors, crashes and failed health checks, add the dev overlay:
 

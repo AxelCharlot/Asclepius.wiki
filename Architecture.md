@@ -14,10 +14,10 @@ Browser ──HTTPS──► Nginx Proxy Manager ──HTTP──► Asclepius (
                                                    ├── /readyz     readiness probe
                                                    └── /*          web UI
                                                           │
-                              ┌───────────────────────────┤
-                              ▼                           ▼
-              /data/asclepius.db (SQLite)       socket proxy (read only)
-                                                          │
+                     ┌────────────────────────────────────┼────────────────────────┐
+                     ▼                                    ▼                        ▼
+     /data/asclepius.db (SQLite)            socket proxy (read only)     llm: llama-server
+                                                          │               (Qwen3.5-4B, CPU)
                                                           ▼
                                                  /var/run/docker.sock
 ```
@@ -57,6 +57,20 @@ An incident keeps a copy of the 20 log lines before the trigger and the 20 lines
 
 An incident with no new occurrence for 24 hours (a setting) is resolved.
 
+## LLM analysis
+
+The analyst (`app/services/analysis_service.py`) explains the incidents with a local model. See [ADR-013](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0013-incident-analysis-with-the-local-llm.md).
+
+1. A new or reopened incident from the `error` severity (a setting) goes in a queue. A button in the UI also adds an incident to the queue.
+2. One worker takes one analysis at a time: the CPU has room for one.
+3. The prompt has the container, its image and state, the rule, the occurrences, the numbered log context and the last 5 incidents of the container.
+4. `llama-server` must answer in a JSON schema: summary, probable cause, evidence lines, recommendations, a proposed action (`restart`, `start`, `stop` or `none`), its reason and a confidence. The schema makes the answer always valid JSON, and the evidence always real line numbers.
+5. The result goes in the database with the exact prompt, the model name, the duration and the token counts.
+
+In the chat, the model gets the incident, its last analysis and the conversation. The answer comes back word by word as server-sent events.
+
+The user marks each analysis as useful or wrong, with an optional note. `GET /api/v1/dataset.jsonl` exports the analyses and their verdicts for a later fine-tuning. See [ADR-014](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0014-verdicts-make-a-fine-tuning-data-set.md).
+
 ## Discord alerts
 
 The notifier (`app/services/notifier.py`) posts a message to the Discord webhook when an incident opens, opens again or is resolved. It sends 10 messages per minute at most, and only from the severity that the settings give. See [ADR-012](https://gitlab.com/personal6000245/project-asclepius/-/blob/main/infra/adr/0012-discord-alerts.md).
@@ -84,6 +98,18 @@ The notifier (`app/services/notifier.py`) posts a message to the Discord webhook
 | `GET /api/v1/settings` | The settings. The webhook URL is never sent: only `discord_webhook_configured`. |
 | `PUT /api/v1/settings` | Changes the settings. An empty `discord_webhook_url` removes the webhook. |
 | `POST /api/v1/settings/discord/test` | Sends a test message to the given webhook, or to the saved one. |
+
+### Analysis and chat API
+
+| Route | Answer |
+|---|---|
+| `GET /api/v1/incidents/{id}/analyses` | The analyses of the incident, the most recent first. |
+| `POST /api/v1/incidents/{id}/analyses` | Adds the incident to the analysis queue. Answers `202`. |
+| `PUT /api/v1/analyses/{id}/verdict` | Sets the verdict (`useful` or `wrong`) and an optional note. |
+| `GET /api/v1/incidents/{id}/chat` | The chat messages of the incident. |
+| `POST /api/v1/incidents/{id}/chat` | Asks a question. The answer comes as server-sent events: `data` events with text, then `done`, or an `error` event. |
+| `GET /api/v1/llm/status` | `reachable` and the name of the loaded model. |
+| `GET /api/v1/dataset.jsonl` | One JSON line for each finished analysis: messages, verdict, note, model. |
 
 ## API
 
@@ -129,7 +155,7 @@ The web UI code is in `web/src/`:
 | Folder | Content |
 |---|---|
 | `api/` | The HTTP client and the TanStack Query hooks. The components never call `fetch`. |
-| `pages/` | One component for each route: Incidents, one incident, Logs, the log view of one container, and Settings. |
+| `pages/` | One component for each route: Incidents, one incident (log context, analysis and chat), Logs, the log view of one container, and Settings. |
 | `components/` | The shared components. |
 | `lib/` | The shared functions. |
 
